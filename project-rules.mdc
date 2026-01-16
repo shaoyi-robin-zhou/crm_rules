@@ -1,0 +1,195 @@
+---
+alwaysApply: true
+---
+
+## 通用规范
+
+**重要：文件编码要求**
+- 所有代码文件必须使用 **UTF-8 编码**保存
+- 创建或修改任何文件时，必须确保文件以 UTF-8 编码格式保存
+- 写入文件时必须明确指定使用 UTF-8 编码，避免出现中文乱码问题
+- 如果发现文件出现中文乱码，应立即使用 UTF-8 编码重新保存文件
+
+**重要：计划/知识库文档存放要求**
+- 所有 AI 生成的计划、规格、知识库（Markdown）统一存放在 `docs/ai-plans/` 中（需要上传 Git 的内容只放这里）
+- ` .cursor/tasks/`、`.comate/specs/` 等目录下的临时产物如需入库，请迁移到 `docs/ai-plans/` 后再提交
+
+## 架构:
+
+---
+applyTo: './java/*'
+---
+- follow-up-ui-Vue3 是PC的前端界面代码所在处,
+- follow-up-ui-uniapp 是微信小程序端的代码所在处, java是后台代码所在处.
+- follow-up-crm 是pc 后台代码,
+- follow-up-common 是通用基础代码(包括数据库对象,工具类)
+- follow-up-wx是微信后台代码所在处,
+- follow-up-framework 是基础架构.
+
+-   [application-prod.yml](../follow-up-admin/src/main/resources/application-prod.yml) 是正式环境的配置文件
+- [application-dev.yml](../follow-up-admin/src/main/resources/application-dev.yml) 和[application-202.yml](../follow-up-admin/src/main/resources/application-202.yml)  是开发环境的配置文件
+- [application-d29.yml](../follow-up-admin/src/main/resources/application-d29.yml) 是测试环境的配置文件
+- [application.yml](../follow-up-admin/src/main/resources/application.yml) 是默认的配置文件,相同的配置可以放在这
+- Oracle 版本是老版本的10g, MySQL 版本是8.0
+- mysql的数据集为 utf8mb4_bin,创建表sql 的时候要注意
+
+## 代码风格:
+1. 简单代码,(1-2行)直接在controller 中调用repositoryImpl 来调用数据库层, 如果复杂的代码则再建立service层来编写.
+2. service 和 repository 类不写接口类
+3. 查询his 数据库的,用mybatis 层.
+4. 复制逻辑的sql 用JDBCTemplateOfMasterHelper 来编写.如果缺少方法可以继续补充
+5. 对象要加swagger3 的注释@Schema, 接口也需要要用@Operation 来写注释,
+6. 对象返回要用R<>来实现,不能直接通过AjaxResult 来实现.
+7. 前端api,调用要写api 文件夹中,并进行同类进行区分
+8. 分页的接口,要求用TableDataInfo<E>
+9. 使用BaseRepositoryImpl.fetchPage时 要返回 PagedList 类型,然后如果可以尽量用TableDataInfo的工具进行转码成TableDataInfo<E>
+10. 创建的entity没有特殊不使用@Column
+11. 代码常量对象有
+    - Constant.java:[follow-up-common\src\main\java\com\julong\common\constant\Constants.java]  存放系统常量
+    - CrmCodeInfo.java:[follow-up-common\src\main\java\com\julong\common\utils\CrmCodeInfo.java] 存放CRM相关的常量
+    - WxCodeInfo.java:[follow-up-common\src\main\java\com\julong\common\utils\WxCodeInfo.java] 存放微信相关的常量
+12. 所有的像数组Array 或者可能差生null的对象,比如从数据库获取的对象,都要进行非空判断,并尽量使用hutool如 CollectionUtils.isEmpty() 来判断是否为空,不要使用 if(obj == null || obj.length == 0) 来判断. 如StrUtil.isEmpty() 来判断字符串是否为空,而防止空指针异常. 若是split, 使用StrUtil.splitToArray() 来进行分割,而不是使用 String.split() 来进行分割.这样可以减少 StrUtil.isEmpty() 的判断.
+13. RepositoryImpl 的实现例子
+```java
+
+import com.blazebit.persistence.querydsl.BlazeJPAQueryFactory;
+import com.julong.common.core.BaseRepositoryImpl;
+import com.julong.common.core.domain.entity.crm.exam.CrmExamRepInfo;
+import com.julong.common.utils.sql.JDBCTemplateOfMasterHelper;
+import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+@Transactional
+public class ExamRepInfoRepositoryImpl extends BaseRepositoryImpl<CrmExamRepInfo, Long> {
+
+   @Autowired
+   private  JDBCTemplateOfMasterHelper jdbcTemplate;
+   
+   QCrmExamRepInfo crmExamRepInfo = QCrmExamRepInfo.crmExamRepInfo;
+   
+   public ExamRepInfoRepositoryImpl(EntityManager em, BlazeJPAQueryFactory factory) {
+     super(CrmExamRepInfo.class, em, factory);
+   }
+
+}
+```
+
+14. @Entity  实体中 不要放 @Transient 字段 ,要建一个对应的DTO或者BO 来处理逻辑
+15. 生成的代码一定要包含过程注释
+16. **文件编码规范**：所有文件必须使用 UTF-8 编码保存，确保中文字符正确显示。创建或修改文件时，必须确保文件以 UTF-8 编码格式保存，避免出现中文乱码问题。
+17. 多使用Hutool 工具来代替一些常用的操作. 如日期操作,字符串操作, 转换类型,但不限于这些
+
+## 错误收集规范
+
+- 请求对象统一：`com.julong.common.core.domain.model.util.ErrorCollectRequest`
+  - 字段：`timestamp: Long`、`pageParams: Map<String,Object>`、`deviceInfo{model,system,platform}`、`errorApiUrl: String`、`errorApiUrlParams: Map<String,Object>`、`errorData: String`
+  - 数据体量最小化：只传必要键，避免弱网下过大负载
+- 微信端接口：`POST /app-api/public/api/wx/error/collect`
+  - 加密：`@ApiEncrypt(response = true)`（响应加密）
+  - 频率限制：`@RateLimiter(key = "error_collect", time = 60, count = 5)`
+  - 自动上下文：输出当前登录用户 `wxOpenid` 与 `token`
+  - 解密策略：若存在 `LoginUser.encryptKey`，尝试 `AES` 解密 `errorData`，异常时按原文处理
+  - 日志记录：使用 `logger name="error-collect"`，记录 `timestamp`、`openid`、`token`、`deviceInfo`、`pageParamsKeys`、`errorApiUrl`、`errorApiUrlParamsKeys` 与掩码后的错误文本
+- 网页端接口（CRM）：`POST /public/error/collect`
+  - 公开访问：`@Anonymous`
+  - 频率限制：`@RateLimiter(key = "error_collect_web", time = 60, count = 10)`
+  - 用户标识：尝试输出 `userId`（后台用户）或 `wxUserId`（微信用户），无法获取时回退 `anonymous`
+  - 日志记录同微信端，剔除不必要的大字段
+- 敏感信息过滤
+  - 在日志层启用掩码：提供 Logback 转换器并在 pattern 使用 `%msgX`
+    - `conversionRule`：`msgX -> com.julong.wx.logging.MaskingMessageConverter`
+    - 掩码规则：键值或 JSON 形式的 `username|userName|loginName|患者姓名|patientName|name` 替换为 `***`
+    - 保留 `token` 原样输出（追踪定位需要）
+  - 控制器层二次掩码：在写日志前再次对明文进行掩码，减少遗漏风险
+- 日志文件配置（各模块）
+  - 独立文件：`error-collect.log`
+  - 滚动策略：按日+大小，建议 `maxHistory=7~30`、`maxFileSize=20MB`、`totalSizeCap=1GB`
+  - logger：`<logger name="error-collect" additivity="false">` 路由到专用 appender 与 console
+  - encoder：pattern 使用 `%msgX` 以启用掩码
+- 统一响应：`R<>`，失败场景返回 `R.fail(...)`
+- 过程注释要求：错误收集相关方法必须包含过程注释，说明加密、限流、上下文记录、解密与掩码策略
+- 单元测试建议：
+  - 掩码转换器：校验敏感字段脱敏且 `token` 保留
+  - AES 加/解密：验证 `EncryptUtils.encryptByAes/decryptByAes` 明文一致性
+
+
+# VUE 前端规范
+---
+applyTo: './follow-up-ui-Vue3/*'
+---
+## 项目结构:
+    - src/api : 存放 API 接口文件
+    - src/assets : 存放静态资源文件
+    - src/components : 存放 Vue 组件
+    - src/router : 存放路由配置文件
+    - src/store : 存放 Vuex 状态管理文件
+    - src/views : 存放视图组件
+    - src/utils : 存放工具函数
+    - src/styles : 存放全局样式文件
+    - public : 存放静态文件，如 favicon.ico 等
+    - types/crm.d.ts : 存放 这个业务相关的 TypeScript 类型定义文件
+
+## 项目依赖:
+- Vue 3.x
+- Vue Router 4.x
+- Vuex 4.x
+- Element Plus
+- Axios
+- TypeScript
+- Vite
+
+
+## 代码规范:
+1. 组件命名使用 PascalCase，文件名与组件名一致。
+2. 组件应尽量拆分，保持单一职责。
+3. 使用 v-bind 和 v-on 指令时，尽量使用对象语法。
+4. 使用 scoped CSS，避免样式污染。
+5. 代码中使用的常量应使用大写字母命名。
+6. 使用 async/await 处理异步操作，避免回调地狱。
+7. 使用 ES6 模块导入导出，避免使用全局变量。
+8. 使用 TypeScript 定义类型，增强代码可读性和可维护性。
+9. 返回的API 函数 统一使用新的风格 对象返回要用R<>来实现,
+   如 参考 D:\src\company\crm\follow-up\follow-up-ui-Vue3\src\api\public\index.ts:
+    ```typescript
+    import request from "~/utils/request";
+import requestT from "~/utils/requestT";
+
+    /**
+    * 获取问卷信息
+    * @param id
+    */
+    export function getQuestionnaire(id:string) {
+        return requestT.get<Questionnaire>(
+            `/public/questionnaire/${id}`,
+        )
+    }
+    ```
+10. 使用 `@/` 别名来引用项目根目录，避免使用相对路径。
+11. 使用 ESLint 和 Prettier 进行代码格式化和检查，
+    确保代码风格一致。
+12. 使用 Vue Devtools 进行调试，确保组件状态和数据流清晰
+13. 不需要配置router, Vue Router 会自动根据 pages 目录生成路由配置。
+14. 使用 Vuex 进行状态管理，避免在组件中直接操作状态。
+15. 使用 @/utils/requestT 进行网络请求，封装请求逻辑，统一处理错误和响应。
+16. api 接口返回必须带注释.
+17. 分页的使用的接口返回必须带有 PageDomain 类型信息，确保前端能够正确处理分页数据。
+``` typescript
+    interface PageDomain {
+    /** 当前记录起始索引 从1 开始 */
+    pageNum?: number;
+
+    /** 每页显示记录数 */
+    pageSize?: number;
+
+    /** 排序列 */
+    orderByColumn?: string;
+
+
+}
+```
+18. 所有新增的类型都放在follow-up-ui-Vue3\types\crm.d.ts文件中
+19. 生成的代码一定要包含过程注释
+20. **文件编码规范**：所有文件必须使用 UTF-8 编码保存，确保中文字符正确显示。创建或修改文件时，必须确保文件以 UTF-8 编码格式保存，避免出现中文乱码问题。在写入文件时，应明确指定使用 UTF-8 编码。
